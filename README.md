@@ -10,7 +10,7 @@ A runnable, sandbox portfolio project for SME travel businesses. It demonstrates
 
 The replay follows two signed synthetic enquiries through automatic quotes and simulated payment. The Google enquiry ends in a confirmed sandbox booking worth AED 2,500. The Meta enquiry moves to recovery with AED 850 paid and unconfirmed after a simulated supplier failure. Replaying either payment event returned a duplicate response.
 
-The views below were rendered from the actual dashboard and sales queue responses captured during the run.
+The views below show the project’s **custom FastAPI dashboard** and were rendered from the dashboard and sales queue responses captured during the run. Zoho CRM and HubSpot are optional contact-sync integrations. This walkthrough uses the mock CRM adapter.
 
 ![Sandbox run after the two automatic quotes](docs/media/quoted-leads.png)
 
