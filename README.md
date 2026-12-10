@@ -1,6 +1,6 @@
 # Automated Booking from Lead Generations
 
-**AI-powered lead-to-revenue automation | Python + FastAPI + PostgreSQL | Zoho-first, HubSpot-compatible | No n8n**
+**AI-powered lead-to-revenue automation | Python + FastAPI + PostgreSQL | Zoho-first, HubSpot-compatible**
 
 A runnable, sandbox portfolio project for SME travel businesses. It demonstrates the journey from advertising enquiry through customer qualification, priority routing, quotation, authorized payment event, simulated booking, recovery and campaign-level reporting. It is not a deployed travel or payment system.
 
