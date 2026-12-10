@@ -31,8 +31,8 @@ flowchart TD
 - Clear human handoff for suspicious, unsupported or failed cases.
 
 ## Actual demo vs production design
-Working demo: normalized signed lead/payment endpoints, local customer reference/history, read-only optional LLM, deterministic score and reply, queue assignment, one consent-based scheduled follow-up, synthetic quotes, explicit operator acceptance, simulated supplier success/failure, outbox, contact adapter, JSON dashboard.
-Not implemented live: Google/Meta ingestion adapters, WhatsApp/email delivery, full CRM deal/pipeline/task synchronization, native Zia/Breeze setup, hosted payment checkout, independent provider reconciliation, actual GDS booking/ticketing, refunds, accounting, ad conversion feedback, BI UI or machine learning training. Do not claim actual sales impact from synthetic data.
+Working demo: normalized signed lead/payment endpoints, local customer reference/history, read-only optional LLM, deterministic score and reply, queue assignment, one consent-based scheduled follow-up, automatic synthetic quotes for high-priority ready leads, explicit operator acceptance, simulated supplier success/failure, outbox, contact adapter, JSON dashboard and browser UI.
+Not implemented live: Google/Meta ingestion adapters, WhatsApp/email delivery, full CRM deal/pipeline/task synchronization, native Zia/Breeze setup, hosted payment checkout, independent provider reconciliation, actual GDS booking/ticketing, refunds, accounting, ad conversion feedback, advanced BI integration or machine learning training. Do not claim actual sales impact from synthetic data.
 
 ## Integration checklist
 1. Configure Zoho CRM contacts/deals and custom external lead/order ID, source, campaign, priority, verified payment/booking status, and follow-up fields. Set permissions and assignment rules. Equivalent HubSpot properties can be mapped.

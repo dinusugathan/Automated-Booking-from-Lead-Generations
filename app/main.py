@@ -3,13 +3,16 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Literal
 from fastapi import FastAPI, Header, HTTPException, Request, Depends
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
+from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict, ValidationError
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from .db import Session, Customer, Lead, Order, Event, Audit, Outbox, init, now
 from .security import verify, operator, digest, secret
 from .intelligence import classify, assess
+
+PRICES = {"DXB-LHR":250000,"DXB-DEL":85000,"DXB-BOM":90000}
 
 def uid(): return str(uuid.uuid4())
 
@@ -114,15 +117,24 @@ async def ingest(request: Request,x_timestamp: str=Header(default=""),x_signatur
                follow_at=now()+timedelta(hours=2 if score>=70 else 24) if c.consent and stage!="human_review" else None)
         s.add(l); s.flush()
         s.add(Event(source=e.source,external_id=e.event_id,digest=fp,resource_id=l.id))
+        order_id=None
+        # Automatic sandbox quote uses fixed catalogue only. It does not authorize payment.
+        if intent=="ready" and score>=70 and l.route in PRICES:
+            o=Order(id=uid(),lead_id=l.id,amount=PRICES[l.route],expires=now()+timedelta(minutes=30))
+            s.add(o); s.flush()
+            l.stage="quoted"; stage=l.stage; order_id=o.id
+            reply += f" Illustrative fare: AED {o.amount/100:.2f}, valid for 30 minutes. Please confirm acceptance."
+            l.reply=reply
+            audit(s,"auto_quote_created",o.id)
         emit(s,"crm_contact",l,{})
         emit(s,"reply",l,{"message":reply})
         audit(s,"lead_received",l.id)
-        return {"lead_id":l.id,"priority":score,"stage":stage,"reply":reply,"assigned":agent}
+        return {"lead_id":l.id,"priority":score,"stage":stage,"reply":reply,"assigned":agent,"order_id":order_id}
 
 @app.post("/leads/{lead_id}/quote",dependencies=[Depends(auth)])
 def quote(lead_id: str, simulate_failure: bool=False):
     # Synthetic price catalogue. Never use it for a real sale.
-    prices={"DXB-LHR":250000,"DXB-DEL":85000,"DXB-BOM":90000}
+    prices=PRICES
     with Session.begin() as s:
         l=lookup(s,Lead,lead_id,True)
         if l.stage not in {"qualified","engaged","quoted"}:
@@ -134,6 +146,8 @@ def quote(lead_id: str, simulate_failure: bool=False):
             s.add(o); s.flush()
             l.stage="quoted"
             audit(s,"quote_created",o.id)
+        if simulate_failure:
+            o.fail_demo=True
         return {"order_id":o.id,"amount_fils":o.amount,"currency":o.currency,"expires_utc":o.expires.isoformat()+"Z"}
 
 @app.post("/orders/accept",dependencies=[Depends(auth)])
@@ -142,9 +156,10 @@ def accept(e: Accept):
     with Session.begin() as s:
         o=lookup(s,Order,e.order_id,True)
         l=lookup(s,Lead,o.lead_id,True)
-        if o.payment!="pending" or o.expires<=now() or l.stage not in {"quoted","awaiting_payment"}:
+        if o.payment not in {"pending","failed"} or o.expires<=now() or l.stage not in {"quoted","awaiting_payment"}:
             raise HTTPException(409,"Quote unavailable")
-        if l.stage=="quoted":
+        if l.stage=="quoted" or o.payment=="failed":
+            o.payment="pending"
             l.stage="awaiting_payment"
             emit(s,"reply",l,{"message":"Quotation accepted. Sandbox payment is pending."})
             audit(s,"quote_accepted",o.id)
@@ -166,6 +181,7 @@ async def payment(request: Request,x_timestamp: str=Header(default=""),x_signatu
         elif l.stage!="awaiting_payment":
             raise HTTPException(409,"No authorized checkout")
         elif e.status=="failed":
+            o.payment="failed"
             emit(s,"reply",l,{"message":"Payment failed. Please contact us to retry securely."})
             audit(s,"payment_failed",o.id)
         else:
@@ -215,3 +231,7 @@ def dashboard():
                          "conversion_rate":len(confirmed)/len(ls),"booked_value_aed":sum(o.amount for o in confirmed)/100,
                          "paid_unconfirmed_aed":sum(o.amount for o in orders if o.payment=="succeeded" and o.booking!="confirmed")/100})
         return {"campaigns":rows,"pending_notifications":s.scalar(select(func.count()).select_from(Outbox).where(Outbox.state=="pending"))}
+
+@app.get("/ui", include_in_schema=False)
+def dashboard_ui():
+    return FileResponse(Path(__file__).with_name("dashboard.html"), headers={"Cache-Control":"no-store", "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"})

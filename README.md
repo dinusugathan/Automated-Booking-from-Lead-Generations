@@ -15,7 +15,7 @@ python -c "import secrets; print(secrets.token_hex(32))"
 docker compose up --build
 ```
 
-Open http://127.0.0.1:8000/docs for Swagger. In another terminal (with Python dependencies installed):
+Open http://127.0.0.1:8000/docs for Swagger and http://127.0.0.1:8000/ui for the browser dashboard (enter the operator key). In another terminal (with Python dependencies installed):
 
 ```bash
 python -m venv .venv
@@ -34,11 +34,11 @@ The script sends two synthetic enquiries, accepts quotes, signs sandbox payment 
 | Auto-replies and history | Intent classification, templates, local returning-customer lookup |
 | Sales management | Rule-based scoring, sales/support queues, priority list |
 | Follow-ups | Consent-based schedule, opt-out, simulated notifications |
-| Quotes | Synthetic AED fare catalogue and expiry |
+| Quotes | Automatic sandbox quotation for high-priority ready leads, synthetic AED fare catalogue and expiry |
 | Payments | Signed simulation events, exact amount/currency, replay detection |
 | Booking | Deterministic sandbox supplier and failure recovery queue |
 | CRM | Mock default; optional Zoho/HubSpot contact upsert adapter |
-| Analytics | Protected JSON dashboard by campaign, conversion, booked value, paid exposure |
+| Analytics | Protected JSON dashboard and browser interface by campaign, conversion, booked value, paid exposure |
 | Security | Restricted operator endpoints, HMAC, validation, outbox, audit events |
 
 ## API

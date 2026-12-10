@@ -73,3 +73,20 @@ def test_auth_and_stale_event(client):
 def test_conflicting_event(client):
     assert lead(client).status_code==200
     assert lead(client,"Different request").status_code==409
+
+def test_automatic_quote_and_failed_payment(client):
+    l=lead(client).json()
+    assert l["stage"]=="quoted" and l["order_id"]
+    q=client.post("/leads/"+l["lead_id"]+"/quote",headers=AUTH).json()
+    assert q["order_id"]==l["order_id"]
+    assert client.post("/orders/accept",headers=AUTH,json={"order_id":q["order_id"]}).status_code==200
+    failure={"event_id":"failed1","order_id":q["order_id"],"reference":"failedref","amount":q["amount_fils"],"currency":"AED","status":"failed"}
+    assert event(client,"/events/payment",failure,"p"*40).json()["payment"]=="failed"
+    assert client.post("/orders/accept",headers=AUTH,json={"order_id":q["order_id"]}).status_code==200
+    assert pay(client,q).status_code==200
+    drain()
+    assert client.get("/orders/"+q["order_id"],headers=AUTH).json()["booking"]=="confirmed"
+
+def test_dashboard_ui(client):
+    assert client.get("/ui").status_code==200
+    assert client.get("/dashboard").status_code==401
