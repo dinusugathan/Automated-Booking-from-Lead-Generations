@@ -4,6 +4,18 @@
 
 A runnable, sandbox portfolio project for SME travel businesses. It demonstrates the journey from advertising enquiry through customer qualification, priority routing, quotation, authorized payment event, simulated booking, recovery and campaign-level reporting. It is not a deployed travel or payment system.
 
+## Sandbox walkthrough
+
+[Watch the 28-second Loom replay](https://www.loom.com/share/23b2cf4dd77f4104a955af510ed83d20)
+
+The replay follows two signed synthetic enquiries through automatic quotes and simulated payment. The Google enquiry ends in a confirmed sandbox booking worth AED 2,500. The Meta enquiry moves to recovery with AED 850 paid and unconfirmed after a simulated supplier failure. Replaying either payment event returned a duplicate response.
+
+The views below were rendered from the actual dashboard and sales queue responses captured during the run.
+
+![Sandbox run after the two automatic quotes](docs/media/quoted-leads.png)
+
+![Final sandbox metrics and the booking recovery queue](docs/media/booking-and-recovery.png)
+
 ## Quick start
 
 Requirements: Python 3.11+ or Docker Compose. Generate independent secrets; never commit .env.
