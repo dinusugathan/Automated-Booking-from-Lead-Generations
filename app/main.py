@@ -3,8 +3,7 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Literal
 from fastapi import FastAPI, Header, HTTPException, Request, Depends
-from fastapi.responses import JSONResponse, FileResponse
-from pathlib import Path
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ConfigDict, ValidationError
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
@@ -126,7 +125,7 @@ async def ingest(request: Request,x_timestamp: str=Header(default=""),x_signatur
             reply += f" Illustrative fare: AED {o.amount/100:.2f}, valid for 30 minutes. Please confirm acceptance."
             l.reply=reply
             audit(s,"auto_quote_created",o.id)
-        emit(s,"crm_contact",l,{})
+        emit(s,"crm_lead",l,{})
         emit(s,"reply",l,{"message":reply})
         audit(s,"lead_received",l.id)
         return {"lead_id":l.id,"priority":score,"stage":stage,"reply":reply,"assigned":agent,"order_id":order_id}
@@ -146,6 +145,7 @@ def quote(lead_id: str, simulate_failure: bool=False):
             s.add(o); s.flush()
             l.stage="quoted"
             audit(s,"quote_created",o.id)
+            emit(s,"crm_lead",l,{})
         if simulate_failure:
             o.fail_demo=True
         return {"order_id":o.id,"amount_fils":o.amount,"currency":o.currency,"expires_utc":o.expires.isoformat()+"Z"}
@@ -163,6 +163,7 @@ def accept(e: Accept):
             l.stage="awaiting_payment"
             emit(s,"reply",l,{"message":"Quotation accepted. Sandbox payment is pending."})
             audit(s,"quote_accepted",o.id)
+            emit(s,"crm_lead",l,{})
         return {"order_id":o.id,"mode":"sandbox","checkout":"/docs","amount_fils":o.amount}
 
 @app.post("/events/payment")
@@ -194,6 +195,7 @@ async def payment(request: Request,x_timestamp: str=Header(default=""),x_signatu
                 o.booking="queued"; l.stage="booking_pending"
                 emit(s,"book",l,{"order_id":o.id})
             audit(s,"payment_verified_demo",o.id)
+        emit(s,"crm_lead",l,{})
         s.add(Event(source="payment",external_id=e.event_id,digest=fp,resource_id=o.id))
         return {"order_id":o.id,"payment":o.payment,"booking":o.booking}
 
@@ -203,6 +205,7 @@ def opt_out(customer_id: str):
         c=lookup(s,Customer,customer_id,True); c.consent=False
         for l in s.scalars(select(Lead).where(Lead.customer_id==c.id)):
             l.follow_at=None
+            emit(s,"crm_lead",l,{})
         audit(s,"opt_out",c.id)
     return {"status":"opted_out"}
 
@@ -231,7 +234,3 @@ def dashboard():
                          "conversion_rate":len(confirmed)/len(ls),"booked_value_aed":sum(o.amount for o in confirmed)/100,
                          "paid_unconfirmed_aed":sum(o.amount for o in orders if o.payment=="succeeded" and o.booking!="confirmed")/100})
         return {"campaigns":rows,"pending_notifications":s.scalar(select(func.count()).select_from(Outbox).where(Outbox.state=="pending"))}
-
-@app.get("/ui", include_in_schema=False)
-def dashboard_ui():
-    return FileResponse(Path(__file__).with_name("dashboard.html"), headers={"Cache-Control":"no-store", "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"})

@@ -30,7 +30,7 @@ Assume five users, five total employees for Zoho One; modest traffic, same custo
 Difference in this scenario: $315/month or $3,780/year (~AED 13,882/year). This is NOT a like-for-like full-stack quote: HubSpot marketing/service subscriptions, marketing contacts, seats, Breeze credits and onboarding may add costs; Zoho add-ons and feature limitations may also add costs. Ad spend, payment fees, supplier fees, setup engineering, support labor, VAT and security testing are excluded from both. Use actual supplier quotes for these. Formula: total annual cost = 12 × (licenses + cloud + AI + channels + support + variable transaction fees + ad spend) + one-time implementation/onboarding + tax. Do not equate gross booking value with profit.
 
 ## Recommendation
-For a cost-conscious SME, begin with Zoho CRM Professional or Enterprise plus needed apps, or Zoho One if eligibility and included features fit. HubSpot is a reasonable alternative when a customer already has it, values inbound marketing or has specific native features that reduce engineering cost. The CRM adapter design avoids rewriting the payment/booking engine when switching.
+For a cost-conscious SME, begin with Zoho CRM Professional or Enterprise plus needed apps, or Zoho One if eligibility and included features fit. HubSpot is a reasonable alternative when a customer already has it, values inbound marketing or has specific native features that reduce engineering cost. This repository targets Zoho CRM. Supporting HubSpot would require a separate adapter.
 
 Official sources:
 - https://www.zoho.com/crm/comparison.html

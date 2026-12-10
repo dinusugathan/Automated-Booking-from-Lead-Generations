@@ -1,85 +1,58 @@
 # Automated Booking from Lead Generations
 
-**Customer enquiry automation and sales conversion for travel SMEs | Python + FastAPI + PostgreSQL**
+**Customer enquiry automation and sales conversion for travel businesses**
 
-The goal is to handle customer enquiries automatically and move each lead toward a sale. The workflow uses customer history and enquiry intent to prepare a reply, qualify the lead, and choose the next action. It can schedule a consent-based follow-up, prioritize the enquiry for a sales or support agent, or quote a fare when the customer is ready to buy.
+A Google or Meta lead can be ready to book, comparing options, or asking for support. This project handles the first enquiry, uses returning-customer context to prepare a reply, and chooses the next step. Ready buyers can move toward a quote and booking. Other prospects can get a consent-based follow-up, and enquiries that need a person go to an agent queue.
 
-For customers who accept a quote, the workflow verifies payment and tracks booking or recovery. A custom dashboard connects the original campaign to sales outcomes and gives agents a prioritized queue. This runnable sandbox uses synthetic enquiries, simulated replies and payments, and a simulated booking supplier.
+**Zoho CRM is the operator workspace.** Agents work from Leads, priority views, owner assignments and follow-up tasks configured in Zoho. Python and FastAPI handle enquiry processing and transaction rules. PostgreSQL keeps verified payment and booking state, plus a retryable queue for Zoho updates.
 
-## Sandbox walkthrough
+## How the workflow works
 
-[Watch the 28-second Loom replay](https://www.loom.com/share/23b2cf4dd77f4104a955af510ed83d20)
+| Step | What happens |
+| --- | --- |
+| Capture enquiries | Accept a signed, normalized lead event with the source campaign. Use the same intake API for Google and Meta test events. Reject invalid signatures and conflicting event IDs. Live ad forms need provider-specific connectors. |
+| Respond and qualify | Look up the customer by email, recognize returning customers, classify the enquiry, and prepare a contextual reply. The sandbox simulates delivery. Connecting an approved messaging channel enables live responses. |
+| Build the relationship | Schedule eligible follow-ups with customer consent. Prospects who are still considering options can get a check-in that keeps the conversation open for a future sale. Opt-outs clear the follow-up date and are synced to Zoho. |
+| Prioritize and assign | Rank enquiries using intent, urgency, budget confirmation, and returning-customer status. Sync the score and queue to Zoho. Use a descending priority view and native rules to assign ownership to a sales or support agent. |
+| Schedule agent follow-ups | Sync the follow-up date and consent to Zoho. Configure a native date-based workflow to create a task for the lead owner, and check consent and the current stage before it runs. |
+| Quote and verify payment | Create an expiring quote for eligible ready-to-buy enquiries. Record acceptance separately, then verify the payment event signature, amount, and currency. Track failures and reject duplicate or conflicting payment events. |
+| Confirm bookings and handle failures | Queue a booking only after verified payment. Write booking confirmation or recovery status to Zoho. A paid order with a supplier failure, or a verified late payment, goes to recovery for reconciliation. |
+| Review outcomes | Use native Zoho views and reports to see enquiry stage and booking outcomes by campaign, rank open leads, and review recovery cases. |
 
-The replay shows the ready-to-buy path. Two signed synthetic enquiries qualify for automatic quotes and proceed to simulated payment. The Google enquiry ends in a confirmed sandbox booking worth AED 2,500. The Meta enquiry moves to recovery with AED 850 paid and unconfirmed after a simulated supplier failure. Replaying either payment event returned a duplicate response.
+## Connect a Zoho CRM sandbox
 
-The views below show the project’s **custom FastAPI dashboard** and were rendered from the dashboard and sales queue responses captured during the run. Zoho CRM and HubSpot are optional contact-sync integrations. This walkthrough uses the mock CRM adapter.
+1. In **Leads**, create the fields below with the exact API names. Configure **External_Enquiry_ID** as a unique text field. The worker upserts by enquiry ID, which keeps retries idempotent while preserving separate enquiries from returning customers. Review any organization-level email deduplication and additional mandatory layout fields before enabling sync.
 
-![Sandbox run after the two automatic quotes](docs/media/quoted-leads.png)
+   | Field type | API names |
+   | --- | --- |
+   | Text | `External_Enquiry_ID`, `Enquiry_Source`, `Ad_Campaign`, `Travel_Route`, `Enquiry_Stage`, `Sales_Queue`, `Payment_State`, `Booking_State`, `Booking_Reference` |
+   | Number | `Priority_Score` |
+   | Date/time | `Follow_Up_At` |
+   | Checkbox | `Follow_Up_Consent` |
 
-![Final sandbox metrics and the booking recovery queue](docs/media/booking-and-recovery.png)
+2. Set `CRM_PROVIDER=zoho`, `ZOHO_API_DOMAIN` to the correct regional API domain, and `CRM_TOKEN` to a short-lived Zoho OAuth access token with Leads create and update access. Supply credentials privately. For unattended use, configure managed token renewal before the token expires. Zoho receives the standard lead name, email, and company fields as well as the fields above.
+3. Create views for **Open enquiries**, **Priority sales**, and **Recovery**. Sort the priority view by `Priority_Score` descending. Use field-change workflows to assign owners from `Sales_Queue`, schedule tasks for eligible records with `Follow_Up_Consent` and `Follow_Up_At`, and alert agents when `Enquiry_Stage` enters `recovery`. Gate actions on relevant field changes so repeated syncs do not create repeated tasks. Test cancellation or rescheduling on opt-out, stage change, and follow-up date change.
+4. After testing the rules in Zoho, set `ZOHO_TRIGGER_WORKFLOWS=true` to enable workflow triggers on upserts. Validate routing, timing, task ownership, and campaign reports in your Zoho organization. The repository supplies the API mapping. Zoho users, layouts, views, reports, and workflow rules are configured in the organization.
 
-## Quick start
+[Zoho CRM v8 upsert documentation](https://www.zoho.com/crm/developer/docs/api/v8/upsert-records.html)
 
-Requirements: Python 3.11+ or Docker Compose. Generate independent secrets; never commit .env.
+## Run the sandbox
 
 ```bash
 cp .env.example .env
 python -c "import secrets; print(secrets.token_hex(32))"
-# Repeat three times; paste values into OPERATOR_KEY, LEAD_SECRET, PAYMENT_SECRET in .env
+# Repeat for each of OPERATOR_KEY, LEAD_SECRET, and PAYMENT_SECRET, then add them to .env.
 docker compose up --build
 ```
 
-Open http://127.0.0.1:8000/docs for Swagger and http://127.0.0.1:8000/ui for the browser dashboard (enter the operator key). In another terminal (with Python dependencies installed):
+Open Swagger at http://127.0.0.1:8000/docs. In another terminal, install `requirements.txt`, source `.env`, and run `python -m scripts.demo`. The script sends two synthetic ready-to-buy enquiries through auto-quotation, signed sandbox payments, replay checks, and booking confirmation or recovery. The default `CRM_PROVIDER=disabled` runs entirely locally. Set up a Zoho sandbox as described above to view the synced records.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-set -a; source .env; set +a
-python -m scripts.demo
-```
+Ad enquiries, reply delivery, payments, and supplier bookings are simulated in this demo. Live coverage requires verified ad connectors, a messaging channel, a payment provider, and a booking supplier. Optional LLM classification requires an approved, redacted input path.
 
-The script sends two synthetic enquiries, accepts quotes, signs sandbox payment events, replays payment events and demonstrates a confirmed booking and paid-but-failed booking. No real money, tickets or outbound customer messages are involved. For SQLite local use set DATABASE_URL=sqlite:///demo.db, then run uvicorn app.main:app and python -m app.worker in separate terminals (same environment; SQLite not intended for concurrent production jobs). Run python -m pytest -q for regression tests; tests use test.db.
-
-## Features
-
-### Automated enquiry handling and sales follow-up
-
-- **Google and Meta lead intake.** A single API accepts signed, normalized enquiry events tagged with the ad source and campaign. It checks the signature and timestamp, detects duplicate submissions, and tracks attribution through to booking. The demo sends synthetic events through this API.
-- **Customer history and automated replies.** The workflow looks up the customer by email, recognizes returning customers, classifies enquiry intent, and prepares a templated reply. Classification runs offline by default, with an optional LLM adapter. The worker simulates message delivery.
-- **Lead scoring and agent routing.** Rules use signals such as intent, urgency, budget confirmation, and returning-customer status to calculate a priority score. The resulting stage and assignment help sales and support teams decide which enquiries to handle first.
-- **Consent-based follow-ups.** Eligible leads get a scheduled follow-up based on priority and consent. A customer opt-out clears scheduled follow-ups, and the worker checks consent before processing a queued follow-up.
-
-### Closing the sale and handling exceptions
-
-- **Automatic quotations.** Eligible high-priority leads receive a time-limited quote from a synthetic AED fare catalogue. A separate operator action records explicit quote acceptance before the order becomes eligible for payment.
-- **Payment verification and duplicate prevention.** The API verifies signed sandbox payment events and checks that the amount and currency match the accepted quote. It records success or failure and recognizes a repeated event without queuing another booking. A failed payment can return to pending after the quote is reaccepted, while a verified late payment is routed to recovery.
-- **Booking and recovery.** A background worker processes the booking after verified payment. The simulated supplier either returns a confirmation reference or sends the paid order to recovery. The dashboard surfaces the paid amount until the booking is confirmed.
-
-### Dashboard, CRM, and security
-
-- **Custom operations dashboard.** The app's FastAPI dashboard shows lead counts, confirmed bookings, conversion rates, booked value, and paid-but-unconfirmed exposure by campaign. It also shows the prioritized sales queue with routes, stages, assignments, and scheduled follow-ups.
-- **Optional Zoho CRM or HubSpot contact sync.** The worker can create or update contacts through either CRM adapter. The default mock adapter keeps the demo self-contained. The live CRM integrations require provider credentials and validation, and the dashboard is built into this project.
-- **Security and audit trail.** Operator endpoints require an operator key. Inbound lead and payment events use HMAC signatures, timestamp checks, payload validation, and replay detection. SQL stores transaction state and audit events, and the outbox lets the worker process queued actions with retries.
-
-The sandbox simulates ad enquiries, message delivery, payment events, and supplier bookings. Connecting live ad platforms, messaging channels, payment providers, and booking suppliers requires provider-specific integration work.
-
-## API
-- POST /events/lead: signed normalized lead envelope (see scripts/demo.py)
-- GET /leads: priority queue (operator key)
-- POST /leads/{lead_id}/quote: quote (operator key)
-- POST /orders/accept: independently verified acceptance (operator key)
-- POST /events/payment: signed simulated payment
-- GET /orders/{order_id}: verified internal state (operator key)
-- POST /customers/{customer_id}/opt-out: stop follow-ups (operator key)
-- GET /dashboard: campaign analytics (operator key)
-
-All operator calls use X-Operator-Key. Signed events use X-Timestamp and X-Signature. Never distribute these credentials to customers. The CRM_TOKEN is optional and should only be configured for a vendor sandbox; default mock mode does not call external CRM. Use synthetic customer data. Optional LLM classification requires OPENAI_API_KEY and OPENAI_MODEL plus upstream redaction/approval; otherwise deterministic classification works offline.
+The operator API exposes `/leads`, `/orders/{order_id}`, and a JSON campaign summary at `/dashboard`. These endpoints require an operator key. Run `python -m pytest -q` for regression tests.
 
 ## Documentation
-- [Architecture, advantages and integration checklist](docs/ARCHITECTURE.md)
+
+- [Architecture and integration checklist](docs/ARCHITECTURE.md)
 - [Security and failure handling](docs/SECURITY.md)
 - [Zoho vs HubSpot budget comparison](docs/BUDGET.md)
-
-## Design decisions
-Use native CRM capabilities for standard customer management; custom Python for controlled business logic. Store critical internal transaction state in SQL, never in the LLM. The demo intentionally uses a PostgreSQL-backed outbox worker instead of adding Redis/Celery to the initial deployment; production may use a durable workflow service when needed. No real booking or payment provider is connected. CRM contact sync is optional and unverified against live accounts; deal sync and real communication require provider-specific deployment work.

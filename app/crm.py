@@ -1,30 +1,53 @@
-"""CRM contacts adapter. Only contact upserts are live-capable; deals/status mapping is a deployment task."""
+"""Publish the sales workflow state to the native Zoho CRM Leads module."""
 import os
+from datetime import timezone
+
 import httpx
 
-def sync_contact(customer):
-    provider = os.getenv("CRM_PROVIDER","mock")
-    if provider == "mock":
+ZOHO_REGIONS = {"com", "eu", "in", "com.au", "ae", "ca", "jp", "com.cn"}
+
+
+def sync_lead(customer, lead, order):
+    provider = os.getenv("CRM_PROVIDER", "disabled")
+    if provider in {"disabled", "mock"}:
         return
-    token = os.environ["CRM_TOKEN"]
-    if provider == "zoho":
-        domain = os.getenv("ZOHO_API_DOMAIN","https://www.zohoapis.com")
-        if domain not in {"https://www.zohoapis.com","https://www.zohoapis.eu","https://www.zohoapis.in","https://www.zohoapis.com.au","https://www.zohoapis.ae","https://www.zohoapis.ca","https://www.zohoapis.jp"}:
-            raise ValueError("Unsupported Zoho domain")
-        response = httpx.post(domain + "/crm/v8/Contacts/upsert",
-            headers={"Authorization":"Zoho-oauthtoken " + token},
-            json={"data":[{"Email":customer.email,"Last_Name":customer.name}],
-                  "duplicate_check_fields":["Email"],"trigger":[]}, timeout=10)
-        response.raise_for_status()
-        if response.json()["data"][0]["status"] != "success":
-            raise ValueError("Zoho rejected contact")
-    elif provider == "hubspot":
-        response = httpx.post("https://api.hubapi.com/crm/v3/objects/contacts/batch/upsert",
-            headers={"Authorization":"Bearer " + token},
-            json={"inputs":[{"id":customer.email,"idProperty":"email",
-                             "properties":{"email":customer.email,"firstname":customer.name}}]}, timeout=10)
-        response.raise_for_status()
-        if response.status_code != 200 or response.json().get("errors"):
-            raise ValueError("HubSpot rejected contact")
-    else:
-        raise ValueError("Unknown CRM provider")
+    if provider != "zoho":
+        raise ValueError("Unsupported CRM provider")
+
+    domain = os.getenv("ZOHO_API_DOMAIN", "https://www.zohoapis.com")
+    if domain not in {f"https://www.zohoapis.{region}" for region in ZOHO_REGIONS}:
+        raise ValueError("Unsupported Zoho domain")
+
+    record = {
+        "External_Enquiry_ID": lead.id,
+        "Last_Name": customer.name[:80],
+        "Email": customer.email,
+        "Company": "Individual traveller",
+        "Enquiry_Source": lead.source,
+        "Ad_Campaign": lead.campaign,
+        "Travel_Route": lead.route,
+        "Priority_Score": lead.score,
+        "Enquiry_Stage": lead.stage,
+        "Sales_Queue": lead.assigned,
+        "Follow_Up_At": (
+            lead.follow_at.replace(tzinfo=timezone.utc).isoformat() if lead.follow_at else None
+        ),
+        "Follow_Up_Consent": customer.consent,
+        "Payment_State": order.payment if order else None,
+        "Booking_State": order.booking if order else None,
+        "Booking_Reference": order.booking_ref if order else None,
+    }
+    trigger = ["workflow"] if os.getenv("ZOHO_TRIGGER_WORKFLOWS") == "true" else []
+    response = httpx.post(
+        f"{domain}/crm/v8/Leads/upsert",
+        headers={"Authorization": f"Zoho-oauthtoken {os.environ['CRM_TOKEN']}"},
+        json={
+            "data": [record],
+            "duplicate_check_fields": ["External_Enquiry_ID"],
+            "trigger": trigger,
+        },
+        timeout=10,
+    )
+    response.raise_for_status()
+    if response.json()["data"][0]["status"] != "success":
+        raise ValueError("Zoho rejected the lead update")

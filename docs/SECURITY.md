@@ -10,7 +10,7 @@
 | Unauthorized data access | Operator key gates customer and transaction APIs; body/schema limits | SSO, RBAC, tenant/row isolation, verified channel identity, TLS, WAF/rate limits, secret vault |
 | Incorrect payment | Exact amount and currency, accepted order required, separate state, expired quotes enter review | Signed provider webhook plus authoritative API lookup; fraud checks and settlement reconciliation |
 | Paid but booking failed | Persist paid and failed separately; recovery state, notification; never pretend booking succeeded | Check PNR/ticket status before retry, supplier idempotency, authorized refund/void, finance approval |
-| CRM failure | Transactional outbox, bounded retries and dead-letter state | Durable queue monitoring, alerting, CRM status mapping, idempotent writes, manual replay |
+| CRM failure | Transactional outbox, bounded retries and dead-letter state | Durable queue monitoring, alerting, OAuth renewal, and manual replay |
 | Sensitive data | No card fields; no raw enquiry persisted; no secrets checked in; no real outbound messages by default | Encrypt PII and backups, retention/deletion, consent provenance, redact logs, PCI-hosted checkout, legal review |
 
 The generic webhook format is NOT the native Google, Meta, Stripe or airline format. A provider-specific trusted gateway must verify and normalize it; never expose signing keys to a browser. An email alone is not identity verification. Never merge customer records on an unverified email or reveal private history on a new channel. The sample signed gateway must supply verified identifiers. The demo operator key grants broad access; do not expose the service publicly. Rotate secrets independently. Never pass customer card numbers, CVV or OTPs to the AI.

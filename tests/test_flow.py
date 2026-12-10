@@ -87,6 +87,48 @@ def test_automatic_quote_and_failed_payment(client):
     drain()
     assert client.get("/orders/"+q["order_id"],headers=AUTH).json()["booking"]=="confirmed"
 
-def test_dashboard_ui(client):
-    assert client.get("/ui").status_code==200
+def test_campaign_api_is_protected_and_dashboard_ui_is_removed(client):
+    assert client.get("/ui").status_code==404
     assert client.get("/dashboard").status_code==401
+
+
+def test_zoho_projects_priority_followup_and_recovery(client, monkeypatch):
+    import httpx
+    from app import crm
+
+    requests = []
+
+    def zoho_post(url, *, headers, json, timeout):
+        requests.append((url, json))
+        return httpx.Response(200, json={"data": [{"status": "success"}]},
+                              request=httpx.Request("POST", url))
+
+    monkeypatch.setenv("CRM_PROVIDER", "zoho")
+    monkeypatch.setenv("CRM_TOKEN", "sandbox-test-token")
+    monkeypatch.setenv("ZOHO_API_DOMAIN", "https://www.zohoapis.com")
+    monkeypatch.setenv("ZOHO_TRIGGER_WORKFLOWS", "true")
+    monkeypatch.setattr(crm.httpx, "post", zoho_post)
+
+    enquiry = lead(client).json()
+    drain()
+    url, body = requests[-1]
+    assert url.endswith("/crm/v8/Leads/upsert")
+    assert body["duplicate_check_fields"] == ["External_Enquiry_ID"]
+    assert body["trigger"] == ["workflow"]
+    record = body["data"][0]
+    assert record["External_Enquiry_ID"] == enquiry["lead_id"]
+    assert record["Priority_Score"] >= 70
+    assert record["Sales_Queue"] == "priority_sales"
+    assert record["Follow_Up_Consent"] and record["Follow_Up_At"].endswith("+00:00")
+
+    quote = client.post(f"/leads/{enquiry['lead_id']}/quote?simulate_failure=true",
+                        headers=AUTH).json()
+    assert client.post("/orders/accept", headers=AUTH,
+                       json={"order_id": quote["order_id"]}).status_code == 200
+    assert pay(client, quote).status_code == 200
+    drain()
+    record = requests[-1][1]["data"][0]
+    assert record["Enquiry_Stage"] == "recovery"
+    assert record["Payment_State"] == "succeeded"
+    assert record["Booking_State"] == "failed"
+    assert record["Follow_Up_At"] is None
