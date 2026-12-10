@@ -126,9 +126,13 @@ async def ingest(request: Request,x_timestamp: str=Header(default=""),x_signatur
             reply += f" Illustrative fare: AED {o.amount/100:.2f}, valid for 30 minutes. Please confirm acceptance."
             l.reply=reply
             audit(s,"auto_quote_created",o.id)
-        invoke_agent = os.getenv("CRM_PROVIDER") == "zoho" and os.getenv("ZOHO_AGENT_ID")
+        invoke_agent = (
+            os.getenv("CRM_PROVIDER") == "zoho"
+            and os.getenv("ZOHO_AGENT_ID")
+            and stage != "human_review"
+        )
         emit(s,"crm_lead",l,{"invoke_agent": bool(invoke_agent)})
-        if not invoke_agent:
+        if not invoke_agent and stage != "human_review":
             emit(s,"reply",l,{"message":reply})
         audit(s,"lead_received",l.id)
         return {"lead_id":l.id,"priority":score,"stage":stage,"reply":reply,"assigned":agent,"order_id":order_id}
