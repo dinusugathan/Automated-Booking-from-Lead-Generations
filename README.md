@@ -1,14 +1,16 @@
 # Automated Booking from Lead Generations
 
-**AI-powered lead-to-revenue automation | Python + FastAPI + PostgreSQL | Zoho-first, HubSpot-compatible**
+**Customer enquiry automation and sales conversion for travel SMEs | Python + FastAPI + PostgreSQL**
 
-A runnable, sandbox portfolio project for SME travel businesses. It demonstrates the journey from advertising enquiry through customer qualification, priority routing, quotation, authorized payment event, simulated booking, recovery and campaign-level reporting. It is not a deployed travel or payment system.
+The goal is to handle customer enquiries automatically and move each lead toward a sale. The workflow uses customer history and enquiry intent to prepare a reply, qualify the lead, and choose the next action. It can schedule a consent-based follow-up, prioritize the enquiry for a sales or support agent, or quote a fare when the customer is ready to buy.
+
+For customers who accept a quote, the workflow verifies payment and tracks booking or recovery. A custom dashboard connects the original campaign to sales outcomes and gives agents a prioritized queue. This runnable sandbox uses synthetic enquiries, simulated replies and payments, and a simulated booking supplier.
 
 ## Sandbox walkthrough
 
 [Watch the 28-second Loom replay](https://www.loom.com/share/23b2cf4dd77f4104a955af510ed83d20)
 
-The replay follows two signed synthetic enquiries through automatic quotes and simulated payment. The Google enquiry ends in a confirmed sandbox booking worth AED 2,500. The Meta enquiry moves to recovery with AED 850 paid and unconfirmed after a simulated supplier failure. Replaying either payment event returned a duplicate response.
+The replay shows the ready-to-buy path. Two signed synthetic enquiries qualify for automatic quotes and proceed to simulated payment. The Google enquiry ends in a confirmed sandbox booking worth AED 2,500. The Meta enquiry moves to recovery with AED 850 paid and unconfirmed after a simulated supplier failure. Replaying either payment event returned a duplicate response.
 
 The views below show the project’s **custom FastAPI dashboard** and were rendered from the dashboard and sales queue responses captured during the run. Zoho CRM and HubSpot are optional contact-sync integrations. This walkthrough uses the mock CRM adapter.
 
@@ -41,14 +43,14 @@ The script sends two synthetic enquiries, accepts quotes, signs sandbox payment 
 
 ## Features
 
-### Lead intake and customer engagement
+### Automated enquiry handling and sales follow-up
 
 - **Google and Meta lead intake.** A single API accepts signed, normalized enquiry events tagged with the ad source and campaign. It checks the signature and timestamp, detects duplicate submissions, and tracks attribution through to booking. The demo sends synthetic events through this API.
 - **Customer history and automated replies.** The workflow looks up the customer by email, recognizes returning customers, classifies enquiry intent, and prepares a templated reply. Classification runs offline by default, with an optional LLM adapter. The worker simulates message delivery.
 - **Lead scoring and agent routing.** Rules use signals such as intent, urgency, budget confirmation, and returning-customer status to calculate a priority score. The resulting stage and assignment help sales and support teams decide which enquiries to handle first.
 - **Consent-based follow-ups.** Eligible leads get a scheduled follow-up based on priority and consent. A customer opt-out clears scheduled follow-ups, and the worker checks consent before processing a queued follow-up.
 
-### Quotation, payment, and booking
+### Closing the sale and handling exceptions
 
 - **Automatic quotations.** Eligible high-priority leads receive a time-limited quote from a synthetic AED fare catalogue. A separate operator action records explicit quote acceptance before the order becomes eligible for payment.
 - **Payment verification and duplicate prevention.** The API verifies signed sandbox payment events and checks that the amount and currency match the accepted quote. It records success or failure and recognizes a repeated event without queuing another booking. A failed payment can return to pending after the quote is reaccepted, while a verified late payment is routed to recovery.
