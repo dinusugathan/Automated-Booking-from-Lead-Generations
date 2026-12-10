@@ -1,9 +1,11 @@
 """Postgres outbox worker. External customer replies are simulated, never sent."""
-import json, os, time
+import json, os, time, logging
 from datetime import timedelta
 from sqlalchemy import select
 from .db import Session, Lead, Customer, Order, Outbox, Audit, init, now
-from .crm import sync_lead
+from .crm import generate_customer_reply, sync_lead
+
+logger = logging.getLogger(__name__)
 
 def tick():
     with Session.begin() as s:
@@ -18,6 +20,14 @@ def tick():
                     customer = s.get(Customer, l.customer_id)
                     order = s.scalar(select(Order).where(Order.lead_id == l.id))
                     sync_lead(customer, l, order)
+                    if job.kind == "crm_lead" and json.loads(job.payload).get("invoke_agent"):
+                        s.add(Outbox(kind="zoho_agent_reply", lead_id=l.id, payload="{}"))
+                elif job.kind == "zoho_agent_reply":
+                    customer = s.get(Customer, l.customer_id)
+                    l.reply = generate_customer_reply(customer, l)
+                    s.add(Outbox(kind="reply", lead_id=l.id,
+                                 payload=json.dumps({"message": l.reply})))
+                    s.add(Outbox(kind="crm_lead", lead_id=l.id, payload="{}"))
                 elif job.kind=="book":
                     o=s.scalar(select(Order).where(Order.id==json.loads(job.payload)["order_id"]).with_for_update())
                     if o.payment=="succeeded" and o.booking=="queued":
@@ -41,6 +51,7 @@ def tick():
                 # A completed reply/followup is a simulated delivery record only.
                 job.state="done"
             except Exception:
+                logger.exception("Outbox job %s (%s) failed", job.id, job.kind)
                 job.attempts+=1
                 job.state="dead" if job.attempts>=5 else "pending"
                 job.available=now()+timedelta(seconds=2**job.attempts)

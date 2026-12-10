@@ -95,23 +95,38 @@ def test_campaign_api_is_protected_and_dashboard_ui_is_removed(client):
 def test_zoho_projects_priority_followup_and_recovery(client, monkeypatch):
     import httpx
     from app import crm
+    from app.db import Session, Lead, Outbox
 
     requests = []
 
-    def zoho_post(url, *, headers, json, timeout):
-        requests.append((url, json))
-        return httpx.Response(200, json={"data": [{"status": "success"}]},
-                              request=httpx.Request("POST", url))
+    def zoho_post(url, *, headers=None, json=None, data=None, timeout):
+        if url.endswith("/oauth/v2/token"):
+            return httpx.Response(200, json={"access_token": "sandbox-test-access"},
+                                  request=httpx.Request("POST", url))
+        requests.append((url, json or data))
+        details = {"id": "zoho-lead-id"} if url.endswith("/Leads/upsert") else {}
+        body = {"data": [{"status": "success", "details": details}]}
+        if url.endswith("/agents/query"):
+            body = {"data": {"response": "Thanks for your enquiry. What are your travel dates?"}}
+        return httpx.Response(200, json=body, request=httpx.Request("POST", url))
 
     monkeypatch.setenv("CRM_PROVIDER", "zoho")
-    monkeypatch.setenv("CRM_TOKEN", "sandbox-test-token")
+    monkeypatch.setenv("ZOHO_CLIENT_ID", "client")
+    monkeypatch.setenv("ZOHO_CLIENT_SECRET", "secret")
+    monkeypatch.setenv("ZOHO_REFRESH_TOKEN", "refresh")
     monkeypatch.setenv("ZOHO_API_DOMAIN", "https://www.zohoapis.com")
     monkeypatch.setenv("ZOHO_TRIGGER_WORKFLOWS", "true")
+    monkeypatch.setenv("ZOHO_AGENT_ORG_ID", "org")
+    monkeypatch.setenv("ZOHO_AGENT_ID", "agent")
+    monkeypatch.setenv("ZOHO_AGENT_VERSION_ID", "version")
     monkeypatch.setattr(crm.httpx, "post", zoho_post)
 
     enquiry = lead(client).json()
     drain()
-    url, body = requests[-1]
+    with Session() as session:
+        states = [(job.kind, job.state, job.attempts) for job in session.query(Outbox).all()]
+        assert all(state == "done" for _, state, _ in states), states
+    url, body = requests[0]
     assert url.endswith("/crm/v8/Leads/upsert")
     assert body["duplicate_check_fields"] == ["External_Enquiry_ID"]
     assert body["trigger"] == ["workflow"]
@@ -120,6 +135,10 @@ def test_zoho_projects_priority_followup_and_recovery(client, monkeypatch):
     assert record["Priority_Score"] >= 70
     assert record["Sales_Queue"] == "priority_sales"
     assert record["Follow_Up_Consent"] and record["Follow_Up_At"].endswith("+00:00")
+    assert any(url.endswith("/agents/query") for url, _ in requests)
+    with Session() as session:
+        saved_lead = session.get(Lead, enquiry["lead_id"])
+        assert saved_lead.reply.startswith("Thanks for your enquiry")
 
     quote = client.post(f"/leads/{enquiry['lead_id']}/quote?simulate_failure=true",
                         headers=AUTH).json()

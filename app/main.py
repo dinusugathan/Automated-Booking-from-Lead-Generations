@@ -1,4 +1,4 @@
-import json, uuid, re
+import json, uuid, re, os
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Literal
@@ -113,6 +113,7 @@ async def ingest(request: Request,x_timestamp: str=Header(default=""),x_signatur
         score,stage,agent,reply=assess(intent,returning,e.urgent,e.budget_confirmed)
         l=Lead(id=uid(),customer_id=c.id,source=e.source,campaign=e.campaign,route=e.route,
                score=score,stage=stage,assigned=agent,reply=reply,
+               message=e.message,
                follow_at=now()+timedelta(hours=2 if score>=70 else 24) if c.consent and stage!="human_review" else None)
         s.add(l); s.flush()
         s.add(Event(source=e.source,external_id=e.event_id,digest=fp,resource_id=l.id))
@@ -125,8 +126,10 @@ async def ingest(request: Request,x_timestamp: str=Header(default=""),x_signatur
             reply += f" Illustrative fare: AED {o.amount/100:.2f}, valid for 30 minutes. Please confirm acceptance."
             l.reply=reply
             audit(s,"auto_quote_created",o.id)
-        emit(s,"crm_lead",l,{})
-        emit(s,"reply",l,{"message":reply})
+        invoke_agent = os.getenv("CRM_PROVIDER") == "zoho" and os.getenv("ZOHO_AGENT_ID")
+        emit(s,"crm_lead",l,{"invoke_agent": bool(invoke_agent)})
+        if not invoke_agent:
+            emit(s,"reply",l,{"message":reply})
         audit(s,"lead_received",l.id)
         return {"lead_id":l.id,"priority":score,"stage":stage,"reply":reply,"assigned":agent,"order_id":order_id}
 

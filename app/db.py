@@ -1,6 +1,6 @@
 import os
 from datetime import datetime, timezone
-from sqlalchemy import create_engine, String, Integer, Boolean, DateTime, Text, ForeignKey, UniqueConstraint
+from sqlalchemy import create_engine, String, Integer, Boolean, DateTime, Text, ForeignKey, UniqueConstraint, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 def now():
@@ -30,6 +30,7 @@ class Lead(Base):
     stage: Mapped[str] = mapped_column(String(32))
     assigned: Mapped[str] = mapped_column(String(32))
     reply: Mapped[str] = mapped_column(Text)
+    message: Mapped[str] = mapped_column(Text, default="")
     follow_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created: Mapped[datetime] = mapped_column(DateTime, default=now)
 
@@ -74,3 +75,7 @@ class Audit(Base):
 
 def init():
     Base.metadata.create_all(engine)
+    lead_columns = {column["name"] for column in inspect(engine).get_columns("leads")}
+    if "message" not in lead_columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE leads ADD COLUMN message TEXT NOT NULL DEFAULT ''"))
