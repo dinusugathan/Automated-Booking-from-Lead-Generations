@@ -40,18 +40,27 @@ python -m scripts.demo
 The script sends two synthetic enquiries, accepts quotes, signs sandbox payment events, replays payment events and demonstrates a confirmed booking and paid-but-failed booking. No real money, tickets or outbound customer messages are involved. For SQLite local use set DATABASE_URL=sqlite:///demo.db, then run uvicorn app.main:app and python -m app.worker in separate terminals (same environment; SQLite not intended for concurrent production jobs). Run python -m pytest -q for regression tests; tests use test.db.
 
 ## Features
-| Capability | Demo implementation |
-|---|---|
-| Google/Meta leads | Signed normalized event, not live platform integration |
-| Auto-replies and history | Intent classification, templates, local returning-customer lookup |
-| Sales management | Rule-based scoring, sales/support queues, priority list |
-| Follow-ups | Consent-based schedule, opt-out, simulated notifications |
-| Quotes | Automatic sandbox quotation for high-priority ready leads, synthetic AED fare catalogue and expiry |
-| Payments | Signed simulation events, exact amount/currency, replay detection |
-| Booking | Deterministic sandbox supplier and failure recovery queue |
-| CRM | Mock default; optional Zoho/HubSpot contact upsert adapter |
-| Analytics | Protected JSON dashboard and browser interface by campaign, conversion, booked value, paid exposure |
-| Security | Restricted operator endpoints, HMAC, validation, outbox, audit events |
+
+### Lead intake and customer engagement
+
+- **Google and Meta lead intake.** A single API accepts signed, normalized enquiry events tagged with the ad source and campaign. It checks the signature and timestamp, detects duplicate submissions, and tracks attribution through to booking. The demo sends synthetic events through this API.
+- **Customer history and automated replies.** The workflow looks up the customer by email, recognizes returning customers, classifies enquiry intent, and prepares a templated reply. Classification runs offline by default, with an optional LLM adapter. The worker simulates message delivery.
+- **Lead scoring and agent routing.** Rules use signals such as intent, urgency, budget confirmation, and returning-customer status to calculate a priority score. The resulting stage and assignment help sales and support teams decide which enquiries to handle first.
+- **Consent-based follow-ups.** Eligible leads get a scheduled follow-up based on priority and consent. A customer opt-out clears scheduled follow-ups, and the worker checks consent before processing a queued follow-up.
+
+### Quotation, payment, and booking
+
+- **Automatic quotations.** Eligible high-priority leads receive a time-limited quote from a synthetic AED fare catalogue. A separate operator action records explicit quote acceptance before the order becomes eligible for payment.
+- **Payment verification and duplicate prevention.** The API verifies signed sandbox payment events and checks that the amount and currency match the accepted quote. It records success or failure and recognizes a repeated event without queuing another booking. A failed payment can return to pending after the quote is reaccepted, while a verified late payment is routed to recovery.
+- **Booking and recovery.** A background worker processes the booking after verified payment. The simulated supplier either returns a confirmation reference or sends the paid order to recovery. The dashboard surfaces the paid amount until the booking is confirmed.
+
+### Dashboard, CRM, and security
+
+- **Custom operations dashboard.** The app's FastAPI dashboard shows lead counts, confirmed bookings, conversion rates, booked value, and paid-but-unconfirmed exposure by campaign. It also shows the prioritized sales queue with routes, stages, assignments, and scheduled follow-ups.
+- **Optional Zoho CRM or HubSpot contact sync.** The worker can create or update contacts through either CRM adapter. The default mock adapter keeps the demo self-contained. The live CRM integrations require provider credentials and validation, and the dashboard is built into this project.
+- **Security and audit trail.** Operator endpoints require an operator key. Inbound lead and payment events use HMAC signatures, timestamp checks, payload validation, and replay detection. SQL stores transaction state and audit events, and the outbox lets the worker process queued actions with retries.
+
+The sandbox simulates ad enquiries, message delivery, payment events, and supplier bookings. Connecting live ad platforms, messaging channels, payment providers, and booking suppliers requires provider-specific integration work.
 
 ## API
 - POST /events/lead: signed normalized lead envelope (see scripts/demo.py)
